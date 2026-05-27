@@ -17,16 +17,26 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 client = OpenAI(api_key=OPENAI_API_KEY)
 
 # -----------------------------
-# SUBSCRIBER LIST
+# DYNAMIC SUBSCRIBER LIST (FROM SUPABASE)
 # -----------------------------
-# Add your friends' email addresses right inside this list:
-subscribers = [
-    "famartinez@gmail.com",
-    "famartinez28@outlook.com",
-    "avgabriel42@yahoo.com",
-    "lamartinez@gmail.com"
-    # "lamartinez@gmail.com",
-]
+# This replaces your old hardcoded list and pulls fresh emails directly from your database
+endpoint = f"{os.getenv('SUPABASE_URL')}/rest/v1/subscribers?select=email"
+headers_supabase = {
+    "apikey": os.getenv("SUPABASE_KEY"),
+    "Authorization": f"Bearer {os.getenv('SUPABASE_KEY')}"
+}
+
+try:
+    response = requests.get(endpoint, headers=headers_supabase)
+    response.raise_for_status()
+    # Read the data rows cleanly out of the JSON response block
+    subscribers = [row['email'] for row in response.json()]
+except Exception as e:
+    print(f"Error reading subscribers database: {e}")
+    # Fallback to keep your core emails safe if the database connection ever drops
+    subscribers = ["famartinez@gmail.com", "famartinez28@outlook.com"]
+
+print(f"Found {len(subscribers)} live active newsletter readers.")
 
 # -----------------------------
 # RSS FEEDS
@@ -58,7 +68,7 @@ print(news_text)
 prompt = f"""
 You are a boxing news analyst.
 
-Create a short morning boxing newsletter.
+Create a short morning boxing newsletter. Also mention the upcoming fights this weekend.
 
 Make it exciting and easy to read.
 
@@ -135,14 +145,14 @@ styled_email_html = f"""
 # -----------------------------
 url = "https://api.resend.com/emails"
 
-headers = {
+headers_resend = {
     "Authorization": f"Bearer {RESEND_API_KEY}",
     "Content-Type": "application/json"
 }
 
 print("\n--- STARTING EMAIL BLAST ---")
 
-# This loops through your list and sends a personalized API request to each person
+# This loops through your dynamic subscriber list from Supabase
 for recipient in subscribers:
     payload = {
         "from": "newsletter@frank-martinez.com",  # Your clean apex domain email
@@ -151,7 +161,7 @@ for recipient in subscribers:
         "html": styled_email_html
     }
 
-    res = requests.post(url, json=payload, headers=headers)
+    res = requests.post(url, json=payload, headers=headers_resend)
     
     print(f"Sent to: {recipient} | Status: {res.status_code}")
     if res.status_code != 200:
